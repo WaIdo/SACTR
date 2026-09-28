@@ -1,0 +1,10 @@
+# Install a mutually compatible torch/torchvision pair for your platform.
+# Observed server versions are recorded separately, not claimed as a frozen
+# environment for the manuscript's experiments.
+torch
+torchvision
+numpy
+Pillow
+scipy
+tensorboardX
+
