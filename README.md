@@ -9,17 +9,24 @@ Ping Jia, Chi Zhang, and Junming Zhang.
 ## Status
 
 This repository preserves the executable files from the server's
-`SACTR_documented` directory as inspected on 2026-09-29. The Python files
+`SACTR_documented` directory, rechecked against AutoDL on 2026-09-30. All twenty
+original files still match the server by SHA-256. The Python files
 and original shell launchers are copied without algorithm or parameter changes.
 This is a **private version-audit snapshot**, not a claim that this snapshot
 reproduces the current manuscript's results. Read
 [the manuscript/code comparison](docs/MANUSCRIPT_CODE_AUDIT_CN.md) before
 using it as a journal code supplement.
 
-The snapshot predates the manuscript's July updates and differs in SES rank,
-orthogonality objectives, inference execution, and evaluation settings. These
-differences have not been silently patched. No training or benchmark experiment
-was launched during packaging, and no reported research results were altered.
+The available snapshot has unresolved differences from the manuscript in SES
+rank, orthogonality objectives, inference execution, and evaluation settings.
+Its correspondence to the final experiment version has not been established.
+These differences have not been silently patched. No training or benchmark
+experiment was launched during packaging, and no reported research results
+were altered.
+
+Start with the [usage and data-layout guide](docs/QUICKSTART.md). The latest
+[AutoDL recheck record](docs/AUTODL_SYNC_20260930.md) documents the source
+selection and excluded files. Repository visibility remains **private**.
 
 ## Included files
 
@@ -35,6 +42,9 @@ was launched during packaging, and no reported research results were altered.
   assertions that document the two-direction rank cap and a known reduced-width
   attention error. These tests do not use a benchmark, checkpoint, or GPU.
 - `docs/SOURCE_SHA256.txt` records hashes of the twenty original code files.
+- `tools/preflight.py` provides offline packaging checks for syntax, source
+  preservation, prohibited payloads, and common credential patterns.
+- `tests/test_preflight.py` tests the packaging checks using disposable fixtures.
 
 Datasets, train/test image collections, checkpoints, logs, cached bytecode,
 patent documents, manuscript files, and credentials are deliberately excluded.
@@ -54,10 +64,15 @@ Completed inspection results and their limits are in
 From the repository root, safe inspection commands are:
 
 ```bash
-python train.py --help
-python test.py --help
-python -m unittest discover -s tests -v
+python tools/preflight.py
+# Optional: requires the scientific dependencies, but uses only synthetic CPU inputs.
+python tools/preflight.py --cpu-smoke
 ```
+
+The default preflight needs Python 3.9 or newer, Git, and Bash. It does not import
+PyTorch. Neither command starts training, evaluates a checkpoint, or downloads
+pretrained weights. A passed check is not a guarantee that all secrets have
+been detected or that an experiment is reproducible.
 
 The entry points expect data prepared in the layout handled by
 `cmship_dataset.py`, including the dataset's identity split files under `exp/`.

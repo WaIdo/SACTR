@@ -1,16 +1,20 @@
 # Snapshot validation
 
-Inspected on 2026-09-29. These are packaging and small synthetic checks, not a
+Rechecked on 2026-09-30. These are packaging and small synthetic checks, not a
 reproduction of the paper's experiments.
 
 | Check | Result |
 | --- | --- |
 | Original source preservation | All 11 Python files and 9 shell scripts match the server by SHA-256. |
-| Python syntax | All 11 original Python files parse successfully. |
+| Python syntax | All 11 original Python files and all selected Python support/test files parse successfully. |
 | Shell syntax | All 9 original shell scripts pass `bash -n`. |
 | Entry-point imports | `train.py --help` and `test.py --help` exit successfully. |
-| Synthetic CPU suite | All 8 assertions pass, with the two known discrepancies below explicitly asserted. |
-| Sensitive-file review | No credential-pattern matches or dataset, checkpoint, log, manuscript, or patent-document payloads in the selected upload. |
+| Synthetic CPU suite | All 8 snapshot test cases pass, with the two known discrepancies below explicitly asserted. |
+| Packaging tests | All 7 disposable-fixture test cases pass, including source tampering, redacted secret detection, path traversal, forbidden payloads, and ignored dependency handling. |
+| Full local suite | All 15 test cases pass with CPU execution. |
+| Dependency-free inspection | Default preflight and the 7 packaging tests pass with `python -S`, without third-party packages. |
+| Selected upload review | All 32 Git candidate files pass the preflight; no credential-pattern matches or dataset, checkpoint, log, manuscript, or standalone patent-document payloads were found. |
+| Patch hygiene | `git diff --check` passes. |
 
 The CPU suite includes six ordinary interface/numerical checks and two
 discrepancy checks. Requesting rank 3 from two displacement directions returns
@@ -28,12 +32,15 @@ No dataset was loaded. No checkpoint was evaluated. No training, GPU workload,
 download of pretrained weights, or benchmark scoring was initiated. All reported
 paper data remain unchanged.
 
+The packaging scan checks selected files, not historical Git objects. Pattern
+scanning is a precaution and cannot guarantee that all possible sensitive
+content has been detected. Original source comments remain unchanged.
+
 To repeat the safe local checks from the repository root in a compatible Python
 environment:
 
 ```bash
-python -m unittest discover -s tests -v
-python train.py --help
-python test.py --help
+python tools/preflight.py
+python tools/preflight.py --cpu-smoke
 shasum -a 256 -c docs/SOURCE_SHA256.txt
 ```
