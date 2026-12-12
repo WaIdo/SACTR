@@ -126,7 +126,7 @@ with fixed seeds (`--gallery_shot_per_cam 1 --gallery_repeats 10
 
 Each result is given for two test-time rules. `self` evaluates CTM and CTQ on
 the stage-3 map of the image being encoded (Section 3.4 of the paper).
-`bypass` skips them (Appendix B.6).
+`bypass` skips them.
 
 A run directory contains `args.json`, `metrics.jsonl` (one line per epoch,
 direction and rule), `train_log.jsonl`, `per_query_last.npz` and the final
