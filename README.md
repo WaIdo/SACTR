@@ -67,84 +67,95 @@ the six ship categories, and provide the matching Re-ID split files under
 Re-ID directory, and this repository does not include a conversion script or
 the paper-specific identity mapping and split files.
 
-## Training
+## Code
 
-Run the following commands in Bash from the repository root. Set the dataset
-path and GPU index for your machine. These are usage examples for the available
-implementation, not verified commands for reproducing the paper's tables.
+| Path | Content |
+| --- | --- |
+| `sactr_v2/model.py` | Network: one stem per modality, shared ResNet-50 trunk with MFA after stages 1–3, CTM and CTQ at stage 3, residual descriptor, ShiftExpand |
+| `sactr_v2/modules.py` | CTM, CTQ and ShiftExpand |
+| `sactr_v2/losses.py` | Identification, triplet, locality, XRA, center, Gram and SES losses |
+| `sactr_v2/train.py` | Training and evaluation entry point |
+| `sactr_v2/evaluate.py` | Evaluation protocol and three-view score |
+| `sactr_v2/tests/run_checks.py` | Checks of losses, gradient routing and evaluation |
+| `mfa.py` | MFA block of DEEN |
+| `resnet.py`, `data_loader.py`, `cmship_dataset.py`, `utils.py`, `eval_metrics.py`, `random_erasing.py` | Backbone and data utilities |
 
-First select **one** dataset configuration.
+The defaults of `sactr_v2/train.py` follow the configuration in Appendix A of
+the paper. The XRA reconstruction targets are held constant by a
+stop-gradient, as in Eqs. (8)–(9) of the paper.
 
-CMShipReID, visible–thermal retrieval:
+## Training and evaluation
 
-```bash
-SACTR_DATA_ROOT="/path/to/CMshipReID-dataset"
-SACTR_A=vis
-SACTR_B=tir
-SACTR_SIZE=224
-SACTR_TAG=cmship
-SACTR_RUN="./outputs/cmship_vis-tir_seed0"
-SACTR_GPU=0
-```
+Run the commands from the repository root. Each run trains one sensor pair,
+evaluates it in both retrieval directions, and writes its results to `--out`.
 
-Alternatively, VAIS, visible–LWIR retrieval after the preparation above:
-
-```bash
-SACTR_DATA_ROOT="/path/to/VAIS-ReID"
-SACTR_A=vis
-SACTR_B=lwir
-SACTR_SIZE=128
-SACTR_TAG=cmship_vais
-SACTR_RUN="./outputs/vais_vis-lwir_seed0"
-SACTR_GPU=0
-```
-
-For either configuration, start training:
+CMShipReID, visible–thermal retrieval (224×224 input, 90 epochs, learning rate
+multiplied by 0.1 at epochs 40 and 70):
 
 ```bash
-python train.py \
-  --dataset cmship --cmship-root "$SACTR_DATA_ROOT" \
-  --modal-a "$SACTR_A" --modal-b "$SACTR_B" \
-  --eval-directions forward,backward --cmship-random-split off \
-  --img_w "$SACTR_SIZE" --img_h "$SACTR_SIZE" \
-  --batch-size 6 --num_pos 4 --test-batch 4 \
-  --optim adam --lr 0.001 --epochs 100 --seed 0 --gpu "$SACTR_GPU" \
-  --baseline_mode full --ctm_dim 0 \
-  --shot-list multi --multi_query off --gallery_shot_per_cam 0 --eval_level image \
-  --model_path "$SACTR_RUN/checkpoints/" \
-  --log_path "$SACTR_RUN/logs/" --vis_log_path "$SACTR_RUN/tensorboard/"
+python sactr_v2/train.py \
+  --cmship-root /path/to/CMshipReID-dataset \
+  --modal-a vis --modal-b tir \
+  --seed 0 --out outputs/cmship_vis-tir_seed0
 ```
 
-Other model and loss settings use the entry-point defaults. This example uses
-all gallery images and evaluates both retrieval directions. For CMShipReID
-VIS–NIR or TIR–NIR, change `SACTR_A`, `SACTR_B`, and `SACTR_RUN` before
-training. Use a new output directory for each run.
+For VIS–NIR use `--modal-a vis --modal-b nir`, and for TIR–NIR use
+`--modal-a tir --modal-b nir`.
 
-## Evaluation
-
-After training finishes, evaluate its final checkpoint in the same shell with
-the same dataset configuration:
+VAIS, visible–LWIR retrieval (128×128 input, locality radius 2, 120 epochs):
 
 ```bash
-SACTR_CHECKPOINT="${SACTR_TAG}_${SACTR_A}-${SACTR_B}_sactr_p4_n6_lr_0.001_seed_0_adam_last.t"
-python test.py \
-  --dataset cmship --cmship-root "$SACTR_DATA_ROOT" \
-  --modal-a "$SACTR_A" --modal-b "$SACTR_B" \
-  --eval-directions forward,backward \
-  --img_w "$SACTR_SIZE" --img_h "$SACTR_SIZE" \
-  --ctm_dim 0 --test-batch 4 --gpu "$SACTR_GPU" \
-  --shot-list multi --multi_query off --gallery_shot_per_cam 0 --eval_level image \
-  --model_path "$SACTR_RUN/checkpoints/" --resume "$SACTR_CHECKPOINT" \
-  --log_path "$SACTR_RUN/logs/"
+python sactr_v2/train.py \
+  --cmship-root /path/to/VAIS-ReID \
+  --modal-a vis --modal-b lwir --img_w 128 --img_h 128 --r_loc 2 \
+  --epochs 120 --seed 0 --out outputs/vais_vis-lwir_seed0
 ```
 
-This reports retrieval metrics in both directions. To evaluate another
-checkpoint, set `SACTR_CHECKPOINT` to its filename and match its training
-configuration, including modality names and image size. In older prepared
-VAIS data, `NIR` may be a directory alias for infrared images; use `nir`
-instead of `lwir` only when it matches those directories and the checkpoint.
-VAIS infrared imagery is LWIR, not near-infrared.
+If the infrared directory of the prepared VAIS data is named `NIR`, use
+`--modal-b nir`. The paper reports means over independent runs with different
+seeds. The controls added in the revision use a shorter schedule,
+`--epochs 70 --lr_steps 20 60`.
 
-See `python train.py --help`, `python test.py --help`, and the
-[configuration notes](docs/QUICKSTART.md#configuration-notes) for additional
-options and current implementation limitations.
+### Evaluation
+
+Evaluation runs every `--eval_every` epochs and after the last epoch. All
+images of the query sensor serve as queries. The gallery holds one randomly
+drawn image per test identity, and each score averages ten galleries drawn
+with fixed seeds (`--gallery_shot_per_cam 1 --gallery_repeats 10
+--gallery_seed 0`). Metrics on the full gallery are reported as `full_*`.
+
+Each result is given for two test-time rules. `self` evaluates CTM and CTQ on
+the stage-3 map of the image being encoded (Section 3.4 of the paper).
+`bypass` skips them (Appendix B.6).
+
+A run directory contains `args.json`, `metrics.jsonl` (one line per epoch,
+direction and rule), `train_log.jsonl`, `per_query_last.npz` and the final
+checkpoint `last.pt`.
+
+### Ablation options
+
+| Option | Effect |
+| --- | --- |
+| `--no_ctm_attn` | Remove CTM attention |
+| `--no_ctq` | Remove CTQ |
+| `--no_xra` | Remove XRA |
+| `--no-xra_detach_target` | Let the XRA loss propagate through its targets |
+| `--no_stopgrad` | Let the metric losses reach the refined maps through the residual descriptor |
+| `--M 0 --delta 0` | Remove ShiftExpand and the residual descriptor |
+| `--no_ses` | Remove the SES losses |
+| `--r`, `--svd_eps` | SES rank and SVD perturbation |
+| `--lam_corr 0` | Remove the Gram term |
+| `--gram_form {signed,abs,sqcos}` | Form of the Gram term |
+
+The MFA backbone corresponds to
+`--no_ctm_attn --no_ctq --no_xra --M 0 --delta 0`. See
+`python sactr_v2/train.py --help` for all options.
+
+## Checks
+
+```bash
+python sactr_v2/tests/run_checks.py --only 1,2,3,4,5,6,7
+```
+
+These checks run on the CPU with random inputs. Checks 8 and 9 also need the
+CMShipReID data, given by the environment variable `SACTR_DATA_ROOT`.
